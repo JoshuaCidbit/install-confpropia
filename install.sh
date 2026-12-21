@@ -11,9 +11,11 @@
 #    5. Aplica el preset OLED de Lucid (sin dock/widgets/iconos)
 #    6. Configura monitor (mode preferred), layout de teclado y sensibilidad
 #    7. Configura dictado por voz (Handy): prompt, hook, vocabulario y atajos
-#    8. Crea ~/Pictures/wallpapers/1080p para evitar errores de wal
-#    9. Habilita servicios del sistema (sddm, bluetooth, NetworkManager, ufw)
-#   10. Configura la sincronización automática de SDDM (wallpaper + colores)
+#    8. Deja fish como shell de login (starship, eza, zoxide… del config.fish)
+#    9. Crea ~/Pictures/wallpapers/{1440p,1080p} e inicializa pywal con
+#       paleta de fallback (bootstrap-pywal.sh) para que nada nazca sin colores
+#   10. Habilita servicios del sistema (sddm, bluetooth, NetworkManager, ufw)
+#   11. Configura la sincronización automática de SDDM (wallpaper + colores)
 #
 #  Uso:
 #    chmod +x install.sh && ./install.sh
@@ -198,6 +200,32 @@ install_deps() {
         nautilus
         firefox
         qt6ct
+
+        # Terminal y shell personal (fish + starship)
+        fish
+        starship
+        fastfetch
+        foot
+        fuzzel
+        micro
+        matugen
+        ttf-jetbrains-mono-nerd
+
+        # CLI tools del config.fish
+        eza
+        zoxide
+        direnv
+        lazygit
+        fzf
+        fd
+        bat
+        fisher
+
+        # watcher de colores pywal + imágenes
+        inotify-tools
+        imagemagick
+
+        flatpak
     )
 
     local aur_pkgs=(
@@ -208,7 +236,10 @@ install_deps() {
         grimblast-git
         pixie-sddm-git
         python-pywal16
+        python-pywalfox
         handy-bin
+        vscodium-bin
+        vscodium-bin-marketplace
     )
 
     info "  [pacman] Instalando paquetes oficiales..."
@@ -411,15 +442,40 @@ from pathlib import Path
 prefs_path, widgets_path = Path(sys.argv[1]), Path(sys.argv[2])
 prefs = json.loads(prefs_path.read_text())
 prefs.update({
+    # barra isla con auto-hide y hover
     "barEnabled": True,
     "barAutoHide": True,
     "barHoverOpen": True,
+    "barStyle": "island",
+    "barPosition": "top",
+    "barHeight": 35,
+    "barTopMargin": 17,
+    "barSideMargin": 28,
+    "barSpacing": 8,
+    "barZoneGap": 26,
+    "barFullCorner": 40,
+    "barNotchEdge": True,
+    "barContentScale": 1.05,
+    "barHoverGrow": 4,
+    "barMotionScale": 1.35,
+    "barJoinDividers": True,
+    "barJoins": ["clock+notifications", "clock+system", "start+apps",
+                  "media+clock", "clock+tray"],
+    "barLayout": {"left": ["workspaces", "window", "media", "tray"],
+                   "center": ["start", "apps", "clock"],
+                   "right": ["notifications", "system", "power", "privacy"]},
+    # escala y tipografía
+    "uiScale": 1.05,
+    "fontFamily": "Google Sans",
+    "fontScale": 1,
+    # glass solo en VSCodium
+    "glassApps": "vscodium",
+    "glassValues": "vscodium=0.9",
+    # sin dock, widgets ni iconos de escritorio
     "dockEnabled": False,
     "widgetsEnabled": False,
     "desktopIcons": False,
-    # Puntero blanco (Bibata-Modern-Ice) en vez del cursor de Lucid recoloreado
-    # con la paleta del wallpaper. Es el mecanismo oficial: Settings > Environment
-    # > "Use legacy cursor theme" + envCursorTheme.
+    # puntero blanco en vez del cursor recoloreado de Lucid
     "envLegacyCursor": True,
     "envCursorTheme": "Bibata-Modern-Ice",
 })
@@ -514,11 +570,26 @@ apply_dotfiles() {
         ok "  Reemplazado: ${CONFIG_DIR}/${folder}"
     done
 
+    # Archivos sueltos en la raíz del repo → ~/.config/<archivo>
+    info "Aplicando archivos raíz del repo..."
+    find "${DOTS_TMP}" -maxdepth 1 -type f | while read -r root_file; do
+        local name
+        name="$(basename "${root_file}")"
+        if [[ -e "${CONFIG_DIR}/${name}" ]]; then
+            cp -a "${CONFIG_DIR}/${name}" "${BACKUP_DIR}/${name}" 2>/dev/null || true
+        fi
+        install -m 644 "${root_file}" "${CONFIG_DIR}/${name}"
+        ok "  Aplicado: ${CONFIG_DIR}/${name}"
+    done
+
     info "Aplicando permisos de ejecución a scripts de wal/..."
     chmod +x "${CONFIG_DIR}/wal/bin/"*.sh     2>/dev/null || true
     chmod +x "${CONFIG_DIR}/wal/lib/"*.sh     2>/dev/null || true
     chmod +x "${CONFIG_DIR}/wal/scripts/"*.py 2>/dev/null || true
     chmod +x "${CONFIG_DIR}/hypr/scripts/side-osd/"*.sh 2>/dev/null || true
+    if [[ -f "${CONFIG_DIR}/wal/bin/bootstrap-pywal.sh" ]]; then
+        chmod +x "${CONFIG_DIR}/wal/bin/bootstrap-pywal.sh"
+    fi
 
     # Si el backup quedó vacío (instalación limpia), no lo dejamos
     if [[ -z "$(ls -A "${BACKUP_DIR}" 2>/dev/null)" ]]; then
@@ -887,11 +958,79 @@ PY
     echo ""
 }
 
-# ── 6. Carpeta de wallpapers ──────────────────────────────────────────────────
+# ── 6. Shell de login ─────────────────────────────────────────────────────────
+# El config.fish del repo (starship, eza, zoxide…) solo sirve con fish.
+configure_shell() {
+    info "Configurando fish como shell de login de ${REAL_USER}..."
+
+    command -v fish >/dev/null 2>&1 || { warn "  fish no está instalado; saltando."; return 0; }
+
+    local fish_path
+    fish_path="$(readlink -f "$(command -v fish)")"
+
+    if ! grep -qx "${fish_path}" /etc/shells 2>/dev/null; then
+        info "  Añadiendo ${fish_path} a /etc/shells..."
+        echo "${fish_path}" | sudo tee -a /etc/shells >/dev/null
+    fi
+
+    local current_shell
+    current_shell="$(getent passwd "${REAL_USER}" | cut -d: -f7)"
+    if [[ "${current_shell}" == "${fish_path}" ]]; then
+        ok "  Shell ya es ${fish_path}."
+    else
+        if sudo chsh -s "${fish_path}" "${REAL_USER}" 2>/dev/null; then
+            ok "  Shell de login → ${fish_path}"
+        else
+            warn "  No se pudo cambiar la shell. Manualmente: chsh -s ${fish_path}"
+        fi
+    fi
+}
+
+# ── 6b. Bootstrap de pywal ───────────────────────────────────────────────────
+# Tema pywal con paleta de fallback (hypr/scheme/default.lua) y, si ya hay
+# imágenes en el directorio de wallpapers, la paleta real de la primera.
+seed_pywal() {
+    info "Inicializando pywal (tema + paleta de fallback)..."
+
+    local bootstrap="${CONFIG_DIR}/wal/bin/bootstrap-pywal.sh"
+    if [[ ! -f "${bootstrap}" ]]; then
+        warn "  No se encontró ${bootstrap}; saltando."
+        return 0
+    fi
+
+    local wallpaper_dir="${REAL_HOME}/Pictures/wallpapers/1440p"
+    local first_img=""
+    if [[ -d "${wallpaper_dir}" ]]; then
+        first_img="$(find "${wallpaper_dir}" -maxdepth 1 -type f \
+            \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' \) \
+            2>/dev/null | sort | head -1 || true)"
+    fi
+
+    local args=()
+    if [[ -n "${first_img}" ]]; then
+        args=("${first_img}")
+        info "  Wallpaper detectado: ${first_img}"
+    fi
+
+    if [[ "$(id -un)" == "${REAL_USER}" ]]; then
+        env HOME="${REAL_HOME}" bash "${bootstrap}" ${args+"${args[@]}"} \
+            || warn "  bootstrap-pywal.sh falló (revisa el aviso de arriba)."
+    else
+        sudo -u "${REAL_USER}" env HOME="${REAL_HOME}" \
+            XDG_CONFIG_HOME="${REAL_HOME}/.config" \
+            XDG_CACHE_HOME="${REAL_HOME}/.cache" \
+            bash "${bootstrap}" ${args+"${args[@]}"} \
+            || warn "  bootstrap-pywal.sh falló (revisa el aviso de arriba)."
+    fi
+}
+
+# ── 7. Carpeta de wallpapers ──────────────────────────────────────────────────
+# 1440p es el directorio que lee wal/lib/config.sh; 1080p queda como extra.
 ensure_wallpaper_dir() {
     info "Creando carpeta de wallpapers (si no existe)..."
+    mkdir -p "${HOME}/Pictures/wallpapers/1440p"
     mkdir -p "${HOME}/Pictures/wallpapers/1080p"
-    ok "  ${HOME}/Pictures/wallpapers/1080p lista."
+    ok "  ${HOME}/Pictures/wallpapers/{1440p,1080p} listas."
 }
 
 # ── 7. Servicios del sistema ──────────────────────────────────────────────────
@@ -980,9 +1119,11 @@ enable_services() {
             if [[ -n "${unit_path}" ]]; then
                 local wants_dir="${REAL_HOME}/.config/systemd/user/default.target.wants"
                 sudo -u "${REAL_USER}" mkdir -p "${wants_dir}"
-                sudo -u "${REAL_USER}" ln -sf "${unit_path}" "${wants_dir}/${svc}.service" 2>/dev/null \
-                    && ok "  Symlink creado: ${wants_dir}/${svc}.service" \
-                    || warn "  Falló el symlink también — habilita ${svc} manualmente tras login."
+                if sudo -u "${REAL_USER}" ln -sf "${unit_path}" "${wants_dir}/${svc}.service" 2>/dev/null; then
+                    ok "  Symlink creado: ${wants_dir}/${svc}.service"
+                else
+                    warn "  Falló el symlink también — habilita ${svc} manualmente tras login."
+                fi
             else
                 warn "  No se encontró unit ${svc} — revisa manualmente tras login."
             fi
@@ -1099,9 +1240,11 @@ print_summary() {
     echo "    4. Aplicar el preset OLED de Lucid (sin dock, widgets ni iconos)"
     echo "    5. Configurar monitor (mode preferred), layout de teclado y sensibilidad del mouse"
     echo "    6. Configurar dictado por voz (Handy + prompt, hook y atajos)"
-    echo "    7. Crear ~/Pictures/wallpapers/1080p"
-    echo "    8. Habilitar/(re)iniciar servicios del sistema"
-    echo "    9. Configurar sincronización automática SDDM (wallpaper + colores)"
+    echo "    7. Dejar fish como shell de login"
+    echo "    8. Inicializar pywal (tema + paleta de fallback, con o sin wallpaper)"
+    echo "    9. Crear ~/Pictures/wallpapers/{1440p,1080p}"
+    echo "   10. Habilitar/(re)iniciar servicios del sistema"
+    echo "   11. Configurar sincronización automática SDDM (wallpaper + colores)"
     echo ""
     echo -e "${YELLOW}  AVISO: Se instalarán paquetes y se modificará ~/.config${RESET}"
     echo -e "  Lucid se instala desde ${LUCID_REPO}"
@@ -1117,13 +1260,13 @@ print_done() {
     echo ""
     echo "  Pasos recomendados antes de reiniciar:"
     echo ""
-    echo -e "  ${BOLD}1. Inicializar pywal${RESET} (genera colores y symlinks en ~/.cache/wal/):"
-    echo "     wal -i ~/Pictures/wallpapers/1080p/<tu-imagen>"
+    echo -e "  ${BOLD}1. Agregar wallpapers${RESET} para el selector de Lucid (SUPER + B):"
+    echo "     ~/Pictures/wallpapers/1440p/"
+    echo "     (Si añadiste alguno, el bootstrap ya derivó la paleta del primero.)"
+    echo "     Para recalibrar colores tras copiar imágenes nuevas:"
+    echo "     ~/.config/wal/bin/bootstrap-pywal.sh <imagen>"
     echo ""
-    echo -e "  ${BOLD}2. Agregar wallpapers${RESET} para el selector de Lucid (SUPER + B):"
-    echo "     ~/Pictures/wallpapers/1080p/"
-    echo ""
-    echo -e "  ${BOLD}3. Terminar de configurar el dictado (Handy)${RESET}:"
+    echo -e "  ${BOLD}2. Terminar de configurar el dictado (Handy)${RESET}:"
     echo "     a) Abre Handy (icono de bandeja) → Ajustes → Modelos y descarga el ASR:"
     echo "        Whisper Large v3 Turbo si hay GPU NVIDIA; Parakeet Ultra o"
     echo "        Canary 180M Flash en CPU."
@@ -1134,7 +1277,7 @@ print_done() {
     echo "     - Si algo no se aplicó: ./install.sh --solo-dictado"
     echo "     - Guía completa: dictado.md (junto a este script)."
     echo ""
-    echo -e "  ${BOLD}4. Reiniciar sesión${RESET} (logout o reboot) para cargar Hyprland con SDDM."
+    echo -e "  ${BOLD}3. Reiniciar sesión${RESET} (logout o reboot) para cargar Hyprland con SDDM."
     echo ""
     if [[ -n "${BACKUP_DIR}" && -d "${BACKUP_DIR}" ]]; then
         echo -e "  ${YELLOW}Tus configs anteriores están en: ${BACKUP_DIR}${RESET}"
@@ -1167,7 +1310,9 @@ main() {
     configure_monitor
     configure_input
     configure_dictation
+    configure_shell
     ensure_wallpaper_dir
+    seed_pywal
     enable_services
     configure_sddm_sync
 

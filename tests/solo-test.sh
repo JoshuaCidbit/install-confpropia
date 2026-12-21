@@ -44,8 +44,11 @@ chk "$?" "hook instalado y ejecutable en modo solo"
 grep -q "kbDictado" "${FAKE}/.config/hypr/variables.lua"
 chk "$?" "atajos añadidos a variables.lua"
 
-grep -q "install_deps\|Instalando paquetes del sistema" "${LOG}" && chk 1 "no instaló paquetes del sistema" \
-    || chk 0 "no instaló paquetes del sistema"
+if grep -q "install_deps\|Instalando paquetes del sistema" "${LOG}"; then
+    chk 1 "no instaló paquetes del sistema"
+else
+    chk 0 "no instaló paquetes del sistema"
+fi
 
 echo ""
 echo "SOLO-DICTADO: ${fallas} fallas"
