@@ -591,6 +591,32 @@ apply_dotfiles() {
         chmod +x "${CONFIG_DIR}/wal/bin/bootstrap-pywal.sh"
     fi
 
+    info "Aplicando permisos de ejecución a scripts de lucid/ y hypr/scripts/..."
+    local script_dir
+    for script_dir in "${CONFIG_DIR}/lucid" "${CONFIG_DIR}/hypr/scripts"; do
+        [[ -d "${script_dir}" ]] || continue
+        find "${script_dir}" -type f \( -name '*.sh' -o -name '*.py' \) \
+            -exec chmod +x {} + 2>/dev/null || true
+    done
+
+    # Ajustar dinámicamente el perfil real de Zen en matugen/config.toml
+    local matugen_cfg="${CONFIG_DIR}/matugen/config.toml"
+    local zen_dir="${CONFIG_DIR}/zen"
+    if [[ -f "${matugen_cfg}" && -d "${zen_dir}" ]]; then
+        local zen_profile_dir
+        zen_profile_dir="$(find "${zen_dir}" -mindepth 1 -maxdepth 1 -type d \
+            -name '*.Default (release)' -print -quit 2>/dev/null || true)"
+        if [[ -n "${zen_profile_dir}" ]]; then
+            local zen_profile
+            zen_profile="$(basename "${zen_profile_dir}")"
+            info "Ajustando perfil de Zen en matugen/config.toml (${zen_profile})..."
+            sed -i -E "s#(output_path[[:space:]]*=[[:space:]]*['\"][^'\"]*/zen/)[^'\"]*/chrome/#\\1${zen_profile}/chrome/#g" "${matugen_cfg}"
+            ok "  Ruta de Zen actualizada: ${zen_profile}"
+        else
+            warn "  No se encontró perfil *.Default (release) en ${zen_dir}; matugen/config.toml sin cambios."
+        fi
+    fi
+
     # Si el backup quedó vacío (instalación limpia), no lo dejamos
     if [[ -z "$(ls -A "${BACKUP_DIR}" 2>/dev/null)" ]]; then
         rm -rf "${BACKUP_DIR}"
@@ -1024,6 +1050,107 @@ seed_pywal() {
     fi
 }
 
+# ── 6c. Paleta inicial (Lucid/Quickshell + foot) ──────────────────────────────
+# Si falta la paleta de Quickshell, la genera a partir del primer wallpaper
+# disponible; garantiza además colors-pywal.ini para que foot pueda abrir.
+init_theme() {
+    info "Inicializando paleta de Lucid/Quickshell y colores de foot..."
+
+    local home="${REAL_HOME:-${HOME}}"
+    local config_dir="${CONFIG_DIR:-${home}/.config}"
+    mkdir -p "${home}/.cache/quickshell" "${config_dir}/foot"
+
+    local palette_file="${home}/.cache/quickshell/matugen.json"
+    local foot_colors="${config_dir}/foot/colors-pywal.ini"
+    local wall_dir_1440="${home}/Pictures/wallpapers/1440p"
+    local wall_dir_1080="${home}/Pictures/wallpapers/1080p"
+
+    if [[ -f "${palette_file}" ]]; then
+        ok "  Paleta existente detectada: ${palette_file}"
+    else
+        local wallpaper=""
+        local candidate
+        for candidate in "${wall_dir_1440}"/*.{jpg,jpeg,png,webp} \
+                         "${wall_dir_1080}"/*.{jpg,jpeg,png,webp}; do
+            [[ -f "${candidate}" ]] || continue
+            wallpaper="${candidate}"
+            break
+        done
+
+        if [[ -n "${wallpaper}" ]]; then
+            info "  Wallpaper por defecto: ${wallpaper}"
+            if command -v wal &>/dev/null; then
+                if wal -i "${wallpaper}" -n -s -t -e -q; then
+                    if [[ -x "${config_dir}/lucid/gen-pywal-palette.py" && -f "${home}/.cache/wal/colors.json" ]]; then
+                        "${config_dir}/lucid/gen-pywal-palette.py" dark \
+                            || warn "  No se pudo generar la paleta M3 desde pywal."
+                    fi
+                    if [[ -f "${home}/.cache/wal/colors-foot-dark.ini" ]]; then
+                        install -Dm644 "${home}/.cache/wal/colors-foot-dark.ini" "${foot_colors}"
+                    fi
+                else
+                    warn "  wal falló al generar la paleta inicial."
+                fi
+            else
+                warn "  wal no está instalado; no se pudo generar la paleta pywal."
+            fi
+        else
+            warn "  No hay imágenes en ${wall_dir_1440} ni ${wall_dir_1080}; se usará un tema estático si está disponible."
+        fi
+
+        if [[ -x "${config_dir}/lucid/apply-theme.sh" ]]; then
+            local theme_id="catppuccin-mocha"
+            if [[ -n "${wallpaper}" && -f "${config_dir}/lucid/themes/pywal/quickshell.json" ]]; then
+                theme_id="pywal"
+            fi
+            "${config_dir}/lucid/apply-theme.sh" "${theme_id}" dark \
+                || warn "  apply-theme.sh falló al aplicar el tema '${theme_id}'."
+        else
+            warn "  No se encontró ${config_dir}/lucid/apply-theme.sh; saltando tema de Lucid."
+        fi
+    fi
+
+    # Garantizar que foot.ini pueda incluir colors-pywal.ini sin fallar al abrir
+    if [[ ! -f "${foot_colors}" ]]; then
+        if [[ -f "${home}/.cache/wal/colors-foot-dark.ini" ]]; then
+            install -Dm644 "${home}/.cache/wal/colors-foot-dark.ini" "${foot_colors}"
+        else
+            warn "  Generando paleta oscura de respaldo para foot..."
+            cat > "${foot_colors}" <<'EOF'
+[colors-dark]
+background=1e1e2e
+foreground=cdd6f4
+regular0=45475a
+regular1=f38ba8
+regular2=a6e3a1
+regular3=f9e2af
+regular4=89b4fa
+regular5=f5c2e7
+regular6=94e2d5
+regular7=bac2de
+bright0=585b70
+bright1=f38ba8
+bright2=a6e3a1
+bright3=f9e2af
+bright4=89b4fa
+bright5=f5c2e7
+bright6=94e2d5
+bright7=a6adc8
+alpha=0.78
+alpha-mode=matching
+blur=yes
+EOF
+        fi
+    fi
+
+    if [[ -f "${palette_file}" ]]; then
+        ok "  Paleta de Lucid/Quickshell lista: ${palette_file}"
+    else
+        warn "  No se pudo generar ${palette_file}; el shell usará su paleta por defecto."
+    fi
+    ok "  Colores de foot listos: ${foot_colors}"
+}
+
 # ── 7. Carpeta de wallpapers ──────────────────────────────────────────────────
 # 1440p es el directorio que lee wal/lib/config.sh; 1080p queda como extra.
 ensure_wallpaper_dir() {
@@ -1315,6 +1442,7 @@ main() {
     seed_pywal
     enable_services
     configure_sddm_sync
+    init_theme
 
     print_done
 }
