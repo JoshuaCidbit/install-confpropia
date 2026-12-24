@@ -111,6 +111,23 @@ resolve_real_user() {
     ok "Usuario real detectado: ${REAL_USER}"
 }
 
+# Ejecuta un comando como el usuario real con su HOME/XDG reales, incluso si
+# install.sh se lanzó con sudo (evita que wal o Lucid escriban en /root).
+run_as_real_user() {
+    local home="${REAL_HOME:-${HOME}}"
+    local config_dir="${CONFIG_DIR:-${home}/.config}"
+    if [[ "$(id -un)" == "${REAL_USER}" ]]; then
+        env HOME="${home}" XDG_CONFIG_HOME="${config_dir}" \
+            XDG_CACHE_HOME="${home}/.cache" \
+            XDG_STATE_HOME="${home}/.local/state" "$@"
+    else
+        sudo -u "${REAL_USER}" env HOME="${home}" \
+            XDG_CONFIG_HOME="${config_dir}" \
+            XDG_CACHE_HOME="${home}/.cache" \
+            XDG_STATE_HOME="${home}/.local/state" "$@"
+    fi
+}
+
 # ── 1. Dependencias del sistema ───────────────────────────────────────────────
 install_deps() {
     info "Instalando dependencias del sistema..."
@@ -1063,10 +1080,13 @@ init_theme() {
 
     local home="${REAL_HOME:-${HOME}}"
     local config_dir="${CONFIG_DIR:-${home}/.config}"
-    mkdir -p "${home}/.cache/quickshell" "${config_dir}/foot"
+    run_as_real_user mkdir -p "${home}/.cache/quickshell" "${config_dir}/foot"
 
     local palette_file="${home}/.cache/quickshell/matugen.json"
     local foot_colors="${config_dir}/foot/colors-pywal.ini"
+    local theme_file="${home}/.cache/current_theme"
+    local mode_file="${home}/.cache/current_mode"
+    local applied_theme=""
     local wall_root="${home}/Pictures/wallpapers"
     local wall_dir_1440="${wall_root}/1440p"
     local wall_dir_1080="${wall_root}/1080p"
@@ -1092,13 +1112,14 @@ init_theme() {
         if [[ -n "${wallpaper}" ]]; then
             info "  Wallpaper por defecto: ${wallpaper}"
             if command -v wal &>/dev/null; then
-                if wal -i "${wallpaper}" -n -s -t -e -q; then
+                if run_as_real_user wal -i "${wallpaper}" -n -s -t -e -q; then
                     if [[ -x "${config_dir}/lucid/gen-pywal-palette.py" && -f "${home}/.cache/wal/colors.json" ]]; then
-                        "${config_dir}/lucid/gen-pywal-palette.py" dark \
+                        run_as_real_user "${config_dir}/lucid/gen-pywal-palette.py" dark \
                             || warn "  No se pudo generar la paleta M3 desde pywal."
                     fi
                     if [[ -f "${home}/.cache/wal/colors-foot-dark.ini" ]]; then
-                        install -Dm644 "${home}/.cache/wal/colors-foot-dark.ini" "${foot_colors}"
+                        run_as_real_user install -Dm644 \
+                            "${home}/.cache/wal/colors-foot-dark.ini" "${foot_colors}"
                     fi
                 else
                     warn "  wal falló al generar la paleta inicial."
@@ -1115,12 +1136,39 @@ init_theme() {
             if [[ -n "${wallpaper}" && -f "${config_dir}/lucid/themes/pywal/quickshell.json" ]]; then
                 theme_id="pywal"
             fi
-            "${config_dir}/lucid/apply-theme.sh" "${theme_id}" dark \
-                || warn "  apply-theme.sh falló al aplicar el tema '${theme_id}'."
+            if run_as_real_user "${config_dir}/lucid/apply-theme.sh" "${theme_id}" dark; then
+                applied_theme="${theme_id}"
+            else
+                warn "  apply-theme.sh falló al aplicar el tema '${theme_id}'."
+            fi
         else
             warn "  No se encontró ${config_dir}/lucid/apply-theme.sh; saltando tema de Lucid."
         fi
     fi
+
+    # Tras wal, generar la paleta que leen Hyprland (bordes) y Lucid/Neovim
+    # antes del primer login; sin estos archivos los bordes no cambian solos.
+    if [[ -f "${home}/.cache/wal/colors.lua" ]]; then
+        info "  Generando paleta de Hyprland y Lucid desde pywal..."
+        run_as_real_user python3 "${config_dir}/wal/scripts/wal-to-hyprland.py" \
+            || warn "  wal-to-hyprland.py falló; Hyprland usará scheme/default.lua."
+    else
+        warn "  No hay ${home}/.cache/wal/colors.lua; no se pudo generar hypr/scheme/current.lua."
+    fi
+
+    # El watcher (wal-colors-watcher.sh) y apply_wal_extras() solo actúan si el
+    # tema activo es pywal; dejarlo escrito evita que ignoren los cambios de wal.
+    if [[ -z "${applied_theme}" ]]; then
+        if [[ -s "${theme_file}" ]]; then
+            applied_theme="$(<"${theme_file}")"
+        elif [[ -f "${home}/.cache/wal/colors.json" ]]; then
+            applied_theme="pywal"
+        else
+            applied_theme="catppuccin-mocha"
+        fi
+    fi
+    printf '%s\n' "${applied_theme}" > "${theme_file}"
+    printf 'dark\n' > "${mode_file}"
 
     # Garantizar que foot.ini pueda incluir colors-pywal.ini sin fallar al abrir
     if [[ ! -f "${foot_colors}" ]]; then
@@ -1158,17 +1206,20 @@ EOF
     # Regenerar la configuración de fastfetch con la paleta actual
     if [[ -x "${config_dir}/fastfetch/gen_fastfetch.sh" ]]; then
         info "  Regenerando configuración de fastfetch..."
-        if [[ "$(id -un)" == "${REAL_USER}" ]]; then
-            env HOME="${home}" XDG_CONFIG_HOME="${config_dir}" \
-                "${config_dir}/fastfetch/gen_fastfetch.sh" \
-                || warn "  gen_fastfetch.sh falló."
-        else
-            sudo -u "${REAL_USER}" env HOME="${home}" \
-                XDG_CONFIG_HOME="${config_dir}" \
-                XDG_CACHE_HOME="${home}/.cache" \
-                "${config_dir}/fastfetch/gen_fastfetch.sh" \
-                || warn "  gen_fastfetch.sh falló."
-        fi
+        run_as_real_user "${config_dir}/fastfetch/gen_fastfetch.sh" \
+            || warn "  gen_fastfetch.sh falló."
+    fi
+
+    # Si install.sh se ejecutó con sudo, dejar todo lo creado a nombre del
+    # usuario real para que wal y el watcher puedan escribir sin problemas.
+    if [[ "$(id -un)" != "${REAL_USER}" ]]; then
+        chown -R "${REAL_USER}:" \
+            "${home}/.cache/wal" \
+            "${home}/.cache/quickshell" \
+            "${config_dir}/foot" \
+            "${config_dir}/hypr/scheme" \
+            "${home}/.local/state/lucid" 2>/dev/null || true
+        chown "${REAL_USER}:" "${theme_file}" "${mode_file}" 2>/dev/null || true
     fi
 
     if [[ -f "${palette_file}" ]]; then
@@ -1177,6 +1228,7 @@ EOF
         warn "  No se pudo generar ${palette_file}; el shell usará su paleta por defecto."
     fi
     ok "  Colores de foot listos: ${foot_colors}"
+    ok "  Tema activo: $(<"${theme_file}") · modo: $(<"${mode_file}")"
 }
 
 # ── 7. Carpeta de wallpapers ──────────────────────────────────────────────────
