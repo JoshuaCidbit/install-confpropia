@@ -1203,11 +1203,31 @@ EOF
         fi
     fi
 
+    # Firefox / Pywalfox: registrar host nativo y actualizar colores
+    if command -v pywalfox &>/dev/null; then
+        info "  Registrando host nativo de Pywalfox para Firefox..."
+        if run_as_real_user pywalfox install; then
+            ok "  Host nativo de Pywalfox registrado."
+        else
+            warn "  pywalfox install falló; Firefox podría no recibir el tema dinámico."
+        fi
+        if [[ -f "${home}/.cache/wal/colors.json" ]]; then
+            run_as_real_user pywalfox update >/dev/null 2>&1 || true
+        fi
+    fi
+
     # Regenerar la configuración de fastfetch con la paleta actual
     if [[ -x "${config_dir}/fastfetch/gen_fastfetch.sh" ]]; then
         info "  Regenerando configuración de fastfetch..."
         run_as_real_user "${config_dir}/fastfetch/gen_fastfetch.sh" \
             || warn "  gen_fastfetch.sh falló."
+    fi
+
+    # Sincronizar tema SDDM con la paleta actual
+    if [[ -x "${config_dir}/lucid/sync-sddm.sh" && -d "/usr/share/sddm/themes/${SDDM_THEME_NAME}" ]]; then
+        info "  Sincronizando tema SDDM (${SDDM_THEME_NAME}) con la paleta actual..."
+        run_as_real_user "${config_dir}/lucid/sync-sddm.sh" \
+            || warn "  sync-sddm.sh no pudo pintar el tema SDDM; se reintentará al iniciar sesión."
     fi
 
     # Si install.sh se ejecutó con sudo, dejar todo lo creado a nombre del
@@ -1496,7 +1516,11 @@ print_done() {
     echo "     - Si algo no se aplicó: ./install.sh --solo-dictado"
     echo "     - Guía completa: dictado.md (junto a este script)."
     echo ""
-    echo -e "  ${BOLD}3. Reiniciar sesión${RESET} (logout o reboot) para cargar Hyprland con SDDM."
+    echo -e "  ${BOLD}3. Instalar el complemento Pywalfox en Firefox${RESET}:"
+    echo "     Ábrelo desde about:addons (o addons.mozilla.org) y tenlo activo para"
+    echo "     que Firefox siga los colores dinámicos de pywal."
+    echo ""
+    echo -e "  ${BOLD}4. Reiniciar sesión${RESET} (logout o reboot) para cargar Hyprland con SDDM."
     echo ""
     if [[ -n "${BACKUP_DIR}" && -d "${BACKUP_DIR}" ]]; then
         echo -e "  ${YELLOW}Tus configs anteriores están en: ${BACKUP_DIR}${RESET}"
