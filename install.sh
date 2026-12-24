@@ -1431,6 +1431,7 @@ set -euo pipefail
 SRC="${REAL_HOME}/.cache/wal"
 DEST="${theme_path}"
 
+[[ -f "\$SRC/sddm_background.jpg" && -f "\$SRC/sddm_theme.conf" ]] || exit 0
 cp -f "\$SRC/sddm_background.jpg" "\$DEST/assets/background.jpg"
 cp -f "\$SRC/sddm_theme.conf" "\$DEST/theme.conf"
 EOF
@@ -1438,13 +1439,17 @@ EOF
     ok "  Wrapper instalado."
 
     info "  Configurando sudoers (NOPASSWD restringido a ese script exacto)..."
-    echo "${REAL_USER} ALL=(root) NOPASSWD: ${sync_bin}" | sudo tee "${sudoers_file}" > /dev/null
-    sudo chmod 440 "${sudoers_file}"
-    if sudo visudo -cf "${sudoers_file}" &>/dev/null; then
-        ok "  Sudoers válido y aplicado."
+    local sudoers_tmp
+    sudoers_tmp="$(mktemp)"
+    printf '%s ALL=(root) NOPASSWD: %s\n' "${REAL_USER}" "${sync_bin}" > "${sudoers_tmp}"
+    chmod 440 "${sudoers_tmp}"
+    if sudo visudo -cf "${sudoers_tmp}" &>/dev/null; then
+        sudo install -m 440 -o root -g root "${sudoers_tmp}" "${sudoers_file}"
+        rm -f "${sudoers_tmp}"
+        ok "  Sudoers válido y aplicado (0440)."
     else
-        error "  El archivo sudoers generado es inválido, eliminando por seguridad."
-        sudo rm -f "${sudoers_file}"
+        rm -f "${sudoers_tmp}"
+        error "  El archivo sudoers generado es inválido; no se aplicó."
         return 1
     fi
 
