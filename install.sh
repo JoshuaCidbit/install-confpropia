@@ -151,6 +151,8 @@ install_deps() {
         # Wayland / Display
         rofi
         xdg-desktop-portal-hyprland
+        xdg-desktop-portal-gtk
+        polkit-gnome
 
         # Utilidades sistema
         duf
@@ -165,6 +167,7 @@ install_deps() {
 
         # Multimedia
         ffmpegthumbnailer
+        qt6-multimedia
 
         # Bluetooth
         bluez
@@ -195,6 +198,8 @@ install_deps() {
         adw-gtk-theme
         papirus-icon-theme
         hyprpicker
+        hypridle
+        hyprsunset
 
         # Requeridos por hypr/hyprland.lua (binds)
         nautilus
@@ -1062,16 +1067,23 @@ init_theme() {
 
     local palette_file="${home}/.cache/quickshell/matugen.json"
     local foot_colors="${config_dir}/foot/colors-pywal.ini"
-    local wall_dir_1440="${home}/Pictures/wallpapers/1440p"
-    local wall_dir_1080="${home}/Pictures/wallpapers/1080p"
+    local wall_root="${home}/Pictures/wallpapers"
+    local wall_dir_1440="${wall_root}/1440p"
+    local wall_dir_1080="${wall_root}/1080p"
+
+    mkdir -p "${wall_dir_1440}"
+    if [[ -L "${wall_dir_1080}" ]]; then
+        ln -sfn 1440p "${wall_dir_1080}"
+    elif [[ ! -e "${wall_dir_1080}" ]]; then
+        ln -s 1440p "${wall_dir_1080}"
+    fi
 
     if [[ -f "${palette_file}" ]]; then
         ok "  Paleta existente detectada: ${palette_file}"
     else
         local wallpaper=""
         local candidate
-        for candidate in "${wall_dir_1440}"/*.{jpg,jpeg,png,webp} \
-                         "${wall_dir_1080}"/*.{jpg,jpeg,png,webp}; do
+        for candidate in "${wall_dir_1440}"/*.{jpg,jpeg,png,webp}; do
             [[ -f "${candidate}" ]] || continue
             wallpaper="${candidate}"
             break
@@ -1095,7 +1107,7 @@ init_theme() {
                 warn "  wal no está instalado; no se pudo generar la paleta pywal."
             fi
         else
-            warn "  No hay imágenes en ${wall_dir_1440} ni ${wall_dir_1080}; se usará un tema estático si está disponible."
+            warn "  No hay imágenes en ${wall_dir_1440}; se usará un tema estático si está disponible."
         fi
 
         if [[ -x "${config_dir}/lucid/apply-theme.sh" ]]; then
@@ -1143,6 +1155,22 @@ EOF
         fi
     fi
 
+    # Regenerar la configuración de fastfetch con la paleta actual
+    if [[ -x "${config_dir}/fastfetch/gen_fastfetch.sh" ]]; then
+        info "  Regenerando configuración de fastfetch..."
+        if [[ "$(id -un)" == "${REAL_USER}" ]]; then
+            env HOME="${home}" XDG_CONFIG_HOME="${config_dir}" \
+                "${config_dir}/fastfetch/gen_fastfetch.sh" \
+                || warn "  gen_fastfetch.sh falló."
+        else
+            sudo -u "${REAL_USER}" env HOME="${home}" \
+                XDG_CONFIG_HOME="${config_dir}" \
+                XDG_CACHE_HOME="${home}/.cache" \
+                "${config_dir}/fastfetch/gen_fastfetch.sh" \
+                || warn "  gen_fastfetch.sh falló."
+        fi
+    fi
+
     if [[ -f "${palette_file}" ]]; then
         ok "  Paleta de Lucid/Quickshell lista: ${palette_file}"
     else
@@ -1152,12 +1180,24 @@ EOF
 }
 
 # ── 7. Carpeta de wallpapers ──────────────────────────────────────────────────
-# 1440p es el directorio que lee wal/lib/config.sh; 1080p queda como extra.
+# 1440p es el directorio que lee wal/lib/config.sh; 1080p queda como symlink
+# por compatibilidad.
 ensure_wallpaper_dir() {
     info "Creando carpeta de wallpapers (si no existe)..."
-    mkdir -p "${HOME}/Pictures/wallpapers/1440p"
-    mkdir -p "${HOME}/Pictures/wallpapers/1080p"
-    ok "  ${HOME}/Pictures/wallpapers/{1440p,1080p} listas."
+    local wall_root="${HOME}/Pictures/wallpapers"
+    local wall_dir_1440="${wall_root}/1440p"
+    local wall_dir_1080="${wall_root}/1080p"
+    mkdir -p "${wall_dir_1440}"
+    if [[ -L "${wall_dir_1080}" ]]; then
+        ln -sfn 1440p "${wall_dir_1080}"
+        ok "  ${wall_dir_1080} -> 1440p (symlink actualizado)."
+    elif [[ -e "${wall_dir_1080}" ]]; then
+        warn "  ${wall_dir_1080} existe como directorio real; se conserva sin tocar."
+    else
+        ln -s 1440p "${wall_dir_1080}"
+        ok "  ${wall_dir_1080} -> 1440p (symlink creado)."
+    fi
+    ok "  ${wall_dir_1440} lista."
 }
 
 # ── 7. Servicios del sistema ──────────────────────────────────────────────────
