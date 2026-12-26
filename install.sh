@@ -16,6 +16,7 @@
 #       paleta de fallback (bootstrap-pywal.sh) para que nada nazca sin colores
 #   10. Habilita servicios del sistema (sddm, bluetooth, NetworkManager, ufw)
 #   11. Configura la sincronización automática de SDDM (wallpaper + colores)
+#   12. Genera ~/.config/fastfetch/config.jsonc con la paleta actual
 #
 #  Uso:
 #    chmod +x install.sh && ./install.sh
@@ -1216,13 +1217,6 @@ EOF
         fi
     fi
 
-    # Regenerar la configuración de fastfetch con la paleta actual
-    if [[ -x "${config_dir}/fastfetch/gen_fastfetch.sh" ]]; then
-        info "  Regenerando configuración de fastfetch..."
-        run_as_real_user "${config_dir}/fastfetch/gen_fastfetch.sh" \
-            || warn "  gen_fastfetch.sh falló."
-    fi
-
     # Sincronizar tema SDDM con la paleta actual
     if [[ -x "${config_dir}/lucid/sync-sddm.sh" && -d "/usr/share/sddm/themes/${SDDM_THEME_NAME}" ]]; then
         info "  Sincronizando tema SDDM (${SDDM_THEME_NAME}) con la paleta actual..."
@@ -1249,6 +1243,27 @@ EOF
     fi
     ok "  Colores de foot listos: ${foot_colors}"
     ok "  Tema activo: $(<"${theme_file}") · modo: $(<"${mode_file}")"
+}
+
+# ── 6d. fastfetch ─────────────────────────────────────────────────────────────
+# El generador escribe config.jsonc con los índices de color base 0-15; se
+# ejecuta siempre al final para que la config exista aunque el tema ya
+# estuviera inicializado antes de instalar.
+configure_fastfetch() {
+    info "Generando configuración de fastfetch con la paleta actual..."
+    local home="${REAL_HOME:-${HOME}}"
+    local config_dir="${CONFIG_DIR:-${home}/.config}"
+    local gen="${config_dir}/fastfetch/gen_fastfetch.sh"
+
+    if [[ ! -x "${gen}" ]]; then
+        warn "  No se encontró ${gen}; saltando fastfetch."
+        return 0
+    fi
+    if run_as_real_user "${gen}"; then
+        ok "  fastfetch configurado: ${home}/.config/fastfetch/config.jsonc"
+    else
+        warn "  gen_fastfetch.sh falló."
+    fi
 }
 
 # ── 7. Carpeta de wallpapers ──────────────────────────────────────────────────
@@ -1489,6 +1504,7 @@ print_summary() {
     echo "    9. Crear ~/Pictures/wallpapers/{1440p,1080p}"
     echo "   10. Habilitar/(re)iniciar servicios del sistema"
     echo "   11. Configurar sincronización automática SDDM (wallpaper + colores)"
+    echo "   12. Generar configuración de fastfetch"
     echo ""
     echo -e "${YELLOW}  AVISO: Se instalarán paquetes y se modificará ~/.config${RESET}"
     echo -e "  Lucid se instala desde ${LUCID_REPO}"
@@ -1564,6 +1580,7 @@ main() {
     enable_services
     configure_sddm_sync
     init_theme
+    configure_fastfetch
 
     print_done
 }
