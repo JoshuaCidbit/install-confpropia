@@ -9,7 +9,7 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Verificar sintaxis bash
         run: bash -n install.sh
       - name: ShellCheck
@@ -21,7 +21,7 @@ jobs:
   tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Ejecutar pruebas del dictado
         # No incluye autoarranque-test.sh: necesita Handy y sesión gráfica.
         run: ./tests/run-tests.sh
