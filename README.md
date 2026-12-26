@@ -18,6 +18,7 @@ Script de instalación de la configuración personal de Hyprland + Lucid para Ar
 8. Crea `~/Pictures/wallpapers/1080p`.
 9. Habilita/(re)inicia servicios del sistema (con confirmación visible para red/SSH).
 10. Configura sincronización automática SDDM (wallpaper + colores).
+11. Pregunta si instalar el apartado gaming: Wine, Goverlay, MangoHud, `lib32-mangohud`, Steam y Heroic Games Launcher.
 
 ## Uso
 ```bash

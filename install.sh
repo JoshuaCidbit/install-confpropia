@@ -11,12 +11,13 @@
 #    5. Aplica el preset OLED de Lucid (sin dock/widgets/iconos)
 #    6. Configura monitor (mode preferred), layout de teclado y sensibilidad
 #    7. Configura dictado por voz (Handy): prompt, hook, vocabulario y atajos
-#    8. Deja fish como shell de login (starship, eza, zoxide… del config.fish)
-#    9. Crea ~/Pictures/wallpapers/{1440p,1080p} e inicializa pywal con
+#    8. Pregunta si instalar gaming (Wine, Goverlay, MangoHud, Steam, Heroic)
+#    9. Deja fish como shell de login (starship, eza, zoxide… del config.fish)
+#   10. Crea ~/Pictures/wallpapers/{1440p,1080p} e inicializa pywal con
 #       paleta de fallback (bootstrap-pywal.sh) para que nada nazca sin colores
-#   10. Habilita servicios del sistema (sddm, bluetooth, NetworkManager, ufw)
-#   11. Configura la sincronización automática de SDDM (wallpaper + colores)
-#   12. Genera ~/.config/fastfetch/config.jsonc con la paleta actual
+#   11. Habilita servicios del sistema (sddm, bluetooth, NetworkManager, ufw)
+#   12. Configura la sincronización automática de SDDM (wallpaper + colores)
+#   13. Genera ~/.config/fastfetch/config.jsonc con la paleta actual
 #
 #  Uso:
 #    chmod +x install.sh && ./install.sh
@@ -1007,6 +1008,41 @@ PY
     echo ""
 }
 
+# ── 6a. Gaming (opcional) ─────────────────────────────────────────────────────
+configure_gaming() {
+    info "Configuración de gaming..."
+
+    if ! ask "¿Instalar paquetes de gaming (Wine, Goverlay, MangoHud, Steam y Heroic)?"; then
+        info "  Gaming omitido."
+        return 0
+    fi
+
+    local pacman_pkgs=(
+        wine
+        goverlay
+        mangohud
+        lib32-mangohud
+        steam
+    )
+    local aur_pkgs=(
+        heroic-games-launcher-bin
+    )
+
+    info "  [pacman] Instalando paquetes de gaming..."
+    if ! sudo pacman -S --needed --noconfirm "${pacman_pkgs[@]}"; then
+        warn "  Falló la instalación de paquetes de gaming (revisa que multilib esté habilitado)."
+        return 0
+    fi
+
+    info "  [${AUR_HELPER}] Instalando Heroic Games Launcher..."
+    if ! "${AUR_HELPER}" -S --needed --noconfirm "${aur_pkgs[@]}"; then
+        warn "  Falló la instalación de Heroic Games Launcher."
+        return 0
+    fi
+
+    ok "  Gaming instalado: Wine, Goverlay, MangoHud, Steam y Heroic."
+}
+
 # ── 6. Shell de login ─────────────────────────────────────────────────────────
 # El config.fish del repo (starship, eza, zoxide…) solo sirve con fish.
 configure_shell() {
@@ -1499,12 +1535,13 @@ print_summary() {
     echo "    4. Aplicar el preset OLED de Lucid (sin dock, widgets ni iconos)"
     echo "    5. Configurar monitor (mode preferred), layout de teclado y sensibilidad del mouse"
     echo "    6. Configurar dictado por voz (Handy + prompt, hook y atajos)"
-    echo "    7. Dejar fish como shell de login"
-    echo "    8. Inicializar pywal (tema + paleta de fallback, con o sin wallpaper)"
-    echo "    9. Crear ~/Pictures/wallpapers/{1440p,1080p}"
-    echo "   10. Habilitar/(re)iniciar servicios del sistema"
-    echo "   11. Configurar sincronización automática SDDM (wallpaper + colores)"
-    echo "   12. Generar configuración de fastfetch"
+    echo "    7. Preguntar si instalar gaming (Wine, Goverlay, MangoHud, Steam y Heroic)"
+    echo "    8. Dejar fish como shell de login"
+    echo "    9. Inicializar pywal (tema + paleta de fallback, con o sin wallpaper)"
+    echo "   10. Crear ~/Pictures/wallpapers/{1440p,1080p}"
+    echo "   11. Habilitar/(re)iniciar servicios del sistema"
+    echo "   12. Configurar sincronización automática SDDM (wallpaper + colores)"
+    echo "   13. Generar configuración de fastfetch"
     echo ""
     echo -e "${YELLOW}  AVISO: Se instalarán paquetes y se modificará ~/.config${RESET}"
     echo -e "  Lucid se instala desde ${LUCID_REPO}"
@@ -1574,6 +1611,7 @@ main() {
     configure_monitor
     configure_input
     configure_dictation
+    configure_gaming
     configure_shell
     ensure_wallpaper_dir
     seed_pywal
