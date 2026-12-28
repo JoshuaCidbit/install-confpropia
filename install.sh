@@ -696,8 +696,16 @@ configure_monitor() {
         return 0
     fi
 
-    # En el bloque hl.monitor({...}) sustituye la resolución fija por el modo
-    # preferido del monitor. No toca otros campos mode del archivo.
+    # Config nueva: el módulo de Lucid (lucid/monitors.lua, cargado con
+    # require("lucid.monitors")) ya pone la regla wildcard en modo preferred y
+    # aplica en vivo lucid-monitors.lua; no hay bloque hl.monitor que editar.
+    if grep -q 'require("lucid.monitors")' "${hypr_file}"; then
+        ok "  monitores gestionados por el módulo de Lucid (modo preferred)"
+        return 0
+    fi
+
+    # Config vieja: en el bloque hl.monitor({...}) sustituye la resolución fija
+    # por el modo preferido del monitor. No toca otros campos mode del archivo.
     sed -i -E \
         '/hl\.monitor[[:space:]]*\(/,/^[[:space:]]*\}\)/ s/^([[:space:]]*mode[[:space:]]*=[[:space:]]*)"[^"]*"/\1"preferred"/' \
         "${hypr_file}"
