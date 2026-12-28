@@ -652,6 +652,40 @@ apply_dotfiles() {
     ok "Dotfiles aplicados."
 }
 
+# ── 3b. Lumen como explorador de archivos ────────────────────────────────────
+# hypr/variables.lua usa fileExplorer = "lumen" (atajo SUPER + E), y lumen vive
+# dentro de quickshell/lucidlumen/lumen, no en el PATH. Un symlink en
+# ~/.local/bin (que fish añade al PATH) expone el comando para el keybind y
+# para la terminal; el propio script resuelve su ruta real con readlink, así
+# que el symlink no le afecta. --default hace a lumen el handler de carpetas
+# (entrada .desktop + mimeapps.list) y --portal sus diálogos abrir/guardar.
+configure_lumen() {
+    local lumen_bin="${CONFIG_DIR}/quickshell/lucidlumen/lumen"
+    local lumen_link="${HOME}/.local/bin/lumen"
+
+    info "Configurando lumen (explorador de archivos de Lucid)..."
+
+    if [[ ! -f "${lumen_bin}" ]]; then
+        warn "  No se encontró ${lumen_bin}; lumen sin configurar."
+        return 0
+    fi
+
+    mkdir -p "${HOME}/.local/bin"
+    ln -sfn "${lumen_bin}" "${lumen_link}"
+    ok "  Symlink: ${lumen_link} → ${lumen_bin}"
+
+    if ! fish -c 'fish_add_path --prepend --universal $HOME/.local/bin' &>/dev/null; then
+        warn "  fish no disponible; asegúrate de que ~/.local/bin esté en el PATH."
+    fi
+
+    if "${lumen_link}" --default &>/dev/null; then
+        ok "  lumen registrado para abrir carpetas (--default)"
+    fi
+    if "${lumen_link}" --portal &>/dev/null; then
+        ok "  lumen como diálogo abrir/guardar de las apps (--portal)"
+    fi
+}
+
 # ── 4. Configuración del monitor ──────────────────────────────────────────────
 configure_monitor() {
     info "Configurando hypr/hyprland.lua (monitor en modo preferred)..."
@@ -1608,6 +1642,7 @@ main() {
     install_deps
     configure_lucid
     apply_dotfiles
+    configure_lumen
     configure_monitor
     configure_input
     configure_dictation
