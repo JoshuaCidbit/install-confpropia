@@ -10,7 +10,7 @@ Script de instalación de la configuración personal de Hyprland + Lucid para Ar
 ## Qué hace el script
 1. Verifica distro y herramientas necesarias (git, curl, yay/paru).
 2. Instala dependencias del sistema (pacman + AUR; incluye `python-pywal16` y `handy-bin`).
-3. Instala Lucid con su instalador oficial (`--no-hypr --no-look --no-apps --no-wallpapers --no-sddm`): la capa de temas sí, el resto lo pone este script. Después aplica el parche local `patches/lucid-livewall-toggle.patch` (pausa/reanudación del wallpaper animado), de forma idempotente y con respaldo `*.pre-lucid-livewall-toggle`.
+3. Verifica la shell de Lucid: vive vendorizada en el repo de dotfiles (`quickshell/` y `lucid/` completos, con el parche `lucid-livewall-toggle` ya horneado y las semillas de `defaults/` trackeadas junto a cada módulo), así que no se clona upstream — solo se ajusta lo que la copia vendorizada no trae por sí sola (salida de plantillas de Hyprland, quickshell oficial, preset OLED).
 4. Verifica quickshell: si Lucid encontró un fork no oficial, lo cambia por el de Arch.
 5. Aplica dotfiles personales (clona el repo, respalda y rsync).
 6. Configura el monitor de `hypr/hyprland.lua` en modo `preferred` (sin resolución fija) y el layout de teclado/sensibilidad del mouse.

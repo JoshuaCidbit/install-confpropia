@@ -309,7 +309,8 @@ configure_quickshell() {
     fi
 }
 
-LUCID_REPO="${LUCID_REPO:-https://github.com/Sn3akyy1/lucid.git}"
+# LUCID_REPO ya no se usa: la shell vive vendorizada en el repo de dotfiles.
+# Se conserva la variable por compatibilidad con quien la sobreescribía.
 
 # ── Lucid: parche local del wallpaper animado ────────────────────────────────
 # Añade la pausa manual de LiveWall (la usa toggle_wallpaper.sh con Win+Shift+W)
@@ -427,21 +428,21 @@ PY
 }
 
 configure_lucid() {
-    info "Instalando Lucid..."
+    # La shell de Lucid vive vendorizada en el repo de dotfiles
+    # (cachyos-hyprland-config): quickshell/ y lucid/ completos, con el parche
+    # LiveWall ya horneado y las semillas de defaults/ trackeadas junto a cada
+    # módulo. apply_dotfiles las siembra con rsync; aquí solo se ajusta lo que
+    # la copia vendorizada no puede traer por sí misma.
+    info "Verificando shell de Lucid (vendorizada en dotfiles)..."
 
-    local tmp
-    tmp="$(mktemp -d /tmp/lucid-install-XXXXXX)"
-    info "  Clonando ${LUCID_REPO}..."
-    git clone --depth=1 "${LUCID_REPO}" "${tmp}/lucid"
-    info "  Ejecutando el instalador de Lucid..."
-    "${tmp}/lucid/install.sh" --terminal -y \
-        --no-hypr --no-look --no-apps --no-wallpapers --no-sddm
-    rm -rf "${tmp}"
+    if [[ ! -f "${CONFIG_DIR}/quickshell/shell.qml" ]]; then
+        die "No se encontró ${CONFIG_DIR}/quickshell/shell.qml; ¿se aplicaron los dotfiles? Revisa apply_dotfiles."
+    fi
 
     fix_lucid_hyprland_output
     apply_lucid_livewall_patch
 
-    ok "  Lucid instalado correctamente."
+    ok "  Shell de Lucid lista."
 
     configure_quickshell
     apply_lucid_preset
@@ -1586,7 +1587,7 @@ print_summary() {
     echo "   13. Generar configuración de fastfetch"
     echo ""
     echo -e "${YELLOW}  AVISO: Se instalarán paquetes y se modificará ~/.config${RESET}"
-    echo -e "  Lucid se instala desde ${LUCID_REPO}"
+    echo -e "  La shell de Lucid viene vendorizada en el repo de dotfiles (sin clone upstream)"
     echo ""
 }
 
