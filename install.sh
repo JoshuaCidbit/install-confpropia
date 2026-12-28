@@ -11,7 +11,7 @@
 #    5. Aplica el preset OLED de Lucid (sin dock/widgets/iconos)
 #    6. Configura monitor (mode preferred), layout de teclado y sensibilidad
 #    7. Configura dictado por voz (Handy): prompt, hook, vocabulario y atajos
-#    8. Pregunta si instalar gaming (Wine, Goverlay, MangoHud, Steam, Heroic)
+#    8. Pregunta si instalar gaming (Wine, Goverlay, MangoHud, gamescope, Steam, Heroic)
 #    9. Deja fish como shell de login (starship, eza, zoxide… del config.fish)
 #   10. Crea ~/Pictures/wallpapers/{1440p,1080p} e inicializa pywal con
 #       paleta de fallback (bootstrap-pywal.sh) para que nada nazca sin colores
@@ -1049,7 +1049,7 @@ PY
 configure_gaming() {
     info "Configuración de gaming..."
 
-    if ! ask "¿Instalar paquetes de gaming (Wine, Goverlay, MangoHud, Steam y Heroic)?"; then
+    if ! ask "¿Instalar paquetes de gaming (Wine, Goverlay, MangoHud, gamescope, Steam y Heroic)?"; then
         info "  Gaming omitido."
         return 0
     fi
@@ -1059,6 +1059,7 @@ configure_gaming() {
         goverlay
         mangohud
         lib32-mangohud
+        gamescope
         steam
     )
     local aur_pkgs=(
@@ -1077,7 +1078,7 @@ configure_gaming() {
         return 0
     fi
 
-    ok "  Gaming instalado: Wine, Goverlay, MangoHud, Steam y Heroic."
+    ok "  Gaming instalado: Wine, Goverlay, MangoHud, gamescope, Steam y Heroic."
 }
 
 # ── 6. Shell de login ─────────────────────────────────────────────────────────
@@ -1572,7 +1573,7 @@ print_summary() {
     echo "    4. Aplicar el preset OLED de Lucid (sin dock, widgets ni iconos)"
     echo "    5. Configurar monitor (mode preferred), layout de teclado y sensibilidad del mouse"
     echo "    6. Configurar dictado por voz (Handy + prompt, hook y atajos)"
-    echo "    7. Preguntar si instalar gaming (Wine, Goverlay, MangoHud, Steam y Heroic)"
+    echo "    7. Preguntar si instalar gaming (Wine, Goverlay, MangoHud, gamescope, Steam y Heroic)"
     echo "    8. Dejar fish como shell de login"
     echo "    9. Inicializar pywal (tema + paleta de fallback, con o sin wallpaper)"
     echo "   10. Crear ~/Pictures/wallpapers/{1440p,1080p}"

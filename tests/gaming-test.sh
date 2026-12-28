@@ -35,8 +35,8 @@ chk "$?" "no llama a pacman ni al helper AUR si dice no"
 
 if GAMING_ANSWER=s configure_gaming >/dev/null 2>&1; then rc=0; else rc=$?; fi
 chk "${rc}" "responde sí sin error"
-grep -qx 'sudo pacman -S --needed --noconfirm wine goverlay mangohud lib32-mangohud steam' "${LOG}"
-chk "$?" "instala Wine, Goverlay, MangoHud, lib32-mangohud y Steam"
+grep -qx 'sudo pacman -S --needed --noconfirm wine goverlay mangohud lib32-mangohud gamescope steam' "${LOG}"
+chk "$?" "instala Wine, Goverlay, MangoHud, lib32-mangohud, gamescope y Steam"
 grep -qx 'yay -S --needed --noconfirm heroic-games-launcher-bin' "${LOG}"
 chk "$?" "instala Heroic Games Launcher desde AUR"
 
