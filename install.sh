@@ -221,7 +221,6 @@ install_deps() {
         hyprsunset
 
         # Requeridos por hypr/hyprland.lua (binds)
-        nautilus
         firefox
         qt6ct
 
@@ -308,9 +307,6 @@ configure_quickshell() {
         sudo pacman -S --needed --noconfirm quickshell
     fi
 }
-
-# LUCID_REPO ya no se usa: la shell vive vendorizada en el repo de dotfiles.
-# Se conserva la variable por compatibilidad con quien la sobreescribía.
 
 # ── Lucid: parche local del wallpaper animado ────────────────────────────────
 # Añade la pausa manual de LiveWall (la usa toggle_wallpaper.sh con Win+Shift+W)
@@ -428,21 +424,23 @@ PY
 }
 
 configure_lucid() {
-    # La shell de Lucid vive vendorizada en el repo de dotfiles
-    # (cachyos-hyprland-config): quickshell/ y lucid/ completos, con el parche
-    # LiveWall ya horneado y las semillas de defaults/ trackeadas junto a cada
-    # módulo. apply_dotfiles las siembra con rsync; aquí solo se ajusta lo que
-    # la copia vendorizada no puede traer por sí misma.
-    info "Verificando shell de Lucid (vendorizada en dotfiles)..."
+    # Upstream instala dependencias y entradas .desktop en ~/.local/share;
+    # apply_dotfiles sobreescribe luego quickshell/ y lucid/ con los dotfiles.
+    info "Instalando Lucid..."
 
-    if [[ ! -f "${CONFIG_DIR}/quickshell/shell.qml" ]]; then
-        die "No se encontró ${CONFIG_DIR}/quickshell/shell.qml; ¿se aplicaron los dotfiles? Revisa apply_dotfiles."
-    fi
+    local tmp
+    tmp="$(mktemp -d /tmp/lucid-install-XXXXXX)"
+    info "  Clonando ${LUCID_REPO}..."
+    git clone --depth=1 "${LUCID_REPO}" "${tmp}/lucid"
+    info "  Ejecutando el instalador de Lucid..."
+    "${tmp}/lucid/install.sh" --terminal -y \
+        --no-hypr --no-look --no-apps --no-wallpapers --no-sddm
+    rm -rf "${tmp}"
 
     fix_lucid_hyprland_output
     apply_lucid_livewall_patch
 
-    ok "  Shell de Lucid lista."
+    ok "  Lucid instalado correctamente."
 
     configure_quickshell
     apply_lucid_preset
@@ -697,16 +695,12 @@ configure_monitor() {
         return 0
     fi
 
-    # Config nueva: el módulo de Lucid (lucid/monitors.lua, cargado con
-    # require("lucid.monitors")) ya pone la regla wildcard en modo preferred y
-    # aplica en vivo lucid-monitors.lua; no hay bloque hl.monitor que editar.
     if grep -q 'require("lucid.monitors")' "${hypr_file}"; then
         ok "  monitores gestionados por el módulo de Lucid (modo preferred)"
         return 0
     fi
 
-    # Config vieja: en el bloque hl.monitor({...}) sustituye la resolución fija
-    # por el modo preferido del monitor. No toca otros campos mode del archivo.
+    # Sin el módulo: pone "preferred" en el mode del bloque hl.monitor.
     sed -i -E \
         '/hl\.monitor[[:space:]]*\(/,/^[[:space:]]*\}\)/ s/^([[:space:]]*mode[[:space:]]*=[[:space:]]*)"[^"]*"/\1"preferred"/' \
         "${hypr_file}"
@@ -1587,7 +1581,7 @@ print_summary() {
     echo "   13. Generar configuración de fastfetch"
     echo ""
     echo -e "${YELLOW}  AVISO: Se instalarán paquetes y se modificará ~/.config${RESET}"
-    echo -e "  La shell de Lucid viene vendorizada en el repo de dotfiles (sin clone upstream)"
+    echo -e "  Lucid se instala desde ${LUCID_REPO}"
     echo ""
 }
 
