@@ -15,6 +15,15 @@ sudo() { printf 'sudo %s\n' "$*" >>"${LOG}"; }
 yay() { printf 'yay %s\n' "$*" >>"${LOG}"; }
 # shellcheck disable=SC2034
 AUR_HELPER="yay"
+# REAL_USER lo consume configure_gaming() vía run_as_real_user; ver lib.sh.
+# shellcheck disable=SC2034
+REAL_USER="$(id -un)"
+REAL_HOME="${WORK_ROOT}/gaming-home"
+rm -rf "${REAL_HOME}"
+run_as_real_user() {
+    { printf 'run_as_real_user'; printf ' %s' "$@"; printf '\n'; } >>"${LOG}"
+    "$@"
+}
 
 fallas=0
 chk() {
@@ -39,6 +48,14 @@ grep -qx 'sudo pacman -S --needed --noconfirm wine goverlay mangohud lib32-mango
 chk "$?" "instala Wine, Goverlay, MangoHud, lib32-mangohud, gamescope y Steam"
 grep -qx 'yay -S --needed --noconfirm heroic-games-launcher-bin' "${LOG}"
 chk "$?" "instala Heroic Games Launcher desde AUR"
+grep -qx "run_as_real_user install -Dm755 ${SRC_DIR}/scripts/hdr-game ${REAL_HOME}/.local/bin/hdr-game" "${LOG}"
+chk "$?" "instala hdr-game con run_as_real_user"
+[[ -x "${REAL_HOME}/.local/bin/hdr-game" ]]
+chk "$?" "hdr-game queda ejecutable en ~/.local/bin"
+[[ "$(stat -c '%a' "${REAL_HOME}/.local/bin/hdr-game" 2>/dev/null)" == "755" ]]
+chk "$?" "hdr-game queda con permisos 755"
+cmp -s "${SRC_DIR}/scripts/hdr-game" "${REAL_HOME}/.local/bin/hdr-game"
+chk "$?" "hdr-game instalado coincide con scripts/hdr-game"
 
 echo ""
 echo "GAMING: ${fallas} fallas"

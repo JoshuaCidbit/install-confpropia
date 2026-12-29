@@ -1,0 +1,182 @@
+#!/usr/bin/env bash
+# hdr-game: activa HDR en el monitor enfocado de Hyprland, lanza el comando
+# recibido dentro de gamescope con HDR y restaura SDR al terminar (incluso si
+# el juego falla o se interrumpe).
+#
+# Uso:
+#   cd "$HOME/Games/<Juego>" && hdr-game ./start
+#
+# Requiere: Hyprland con configuración Lua (hl.monitor; probado en 0.57.2),
+# jq y gamescope. Documentación: ~/Games/hdr.md
+
+set -uo pipefail
+
+if [ "$#" -eq 0 ]; then
+    echo "Uso: hdr-game <comando> [args...]" >&2
+    exit 2
+fi
+
+for dep in hyprctl jq gamescope; do
+    if ! command -v "$dep" >/dev/null 2>&1; then
+        echo "hdr-game: falta '$dep' en PATH" >&2
+        [ "$dep" = gamescope ] && echo "  instálalo con: sudo pacman -S gamescope" >&2
+        exit 1
+    fi
+done
+
+MON_JSON=$(hyprctl monitors -j 2>/dev/null) || {
+    echo "hdr-game: no se pudo consultar Hyprland (hyprctl monitors -j)" >&2
+    exit 1
+}
+
+PREV_FOCUSED=$(jq -r '([.[] | select(.focused == true)] + .)[0].name // empty' <<<"$MON_JSON")
+# Monitor enfocado si soporta HDR; si no, el primer monitor con HDR.
+MONITOR=$(jq -r --arg f "$PREV_FOCUSED" '
+    ([.[] | select(.name == $f and .hardwareDetails.hdr == true)]
+     + [.[] | select(.hardwareDetails.hdr == true)])[0].name // empty
+' <<<"$MON_JSON")
+if [ -z "$MONITOR" ]; then
+    echo "hdr-game: no se encontró ningún monitor con soporte HDR" >&2
+    exit 1
+fi
+if [ "$MONITOR" != "$PREV_FOCUSED" ]; then
+    echo "hdr-game: el monitor enfocado ($PREV_FOCUSED) no soporta HDR; usando $MONITOR" >&2
+fi
+
+# Estado actual del monitor HDR seleccionado: se reutiliza para aplicar HDR sin mover
+# el layout y para restaurar exactamente lo que había al salir.
+STATE=$(jq -r --arg m "$MONITOR" '
+    .[] | select(.name == $m) | [
+        (.width | tostring),
+        (.height | tostring),
+        (.refreshRate | tostring),
+        "\(.width)x\(.height)@\(.refreshRate)",
+        "\(.x)x\(.y)",
+        (.scale | tostring),
+        (.transform | tostring),
+        (if .vrr then "1" else "0" end),
+        (.colorManagementPreset // "srgb"),
+        ((.sdrBrightness // 1) | tostring),
+        ((.sdrSaturation // 1) | tostring),
+        (if ((.currentFormat // "") | test("2101010")) then "10" else "8" end)
+    ] | @tsv
+' <<<"$MON_JSON")
+
+IFS=$'\t' read -r WIDTH HEIGHT REFRESH MODE POS SCALE TRANSFORM VRR CM SDR_BRIGHT SDR_SAT BITDEPTH <<<"$STATE"
+if [ -z "${MODE:-}" ] || [ -z "${POS:-}" ]; then
+    echo "hdr-game: no se pudieron leer los datos de $MONITOR" >&2
+    exit 1
+fi
+printf -v FPS '%.0f' "$REFRESH"
+
+# Metadatos HDR estáticos del EDID (solo si el monitor anuncia SMPTE ST2084).
+# Se usan en el fallback directo cuando LucidMonitors no está cargado.
+HDR_MIN_LUM=0
+HDR_MAX_LUM=1000
+HDR_MAX_AVG_LUM=400
+edid_meta() {
+    command -v edid-decode >/dev/null 2>&1 || return 0
+    local edid="" f out v
+    for f in /sys/class/drm/card*-"${MONITOR}"/edid; do
+        [ -f "$f" ] && { edid="$f"; break; }
+    done
+    [ -n "$edid" ] || return 0
+    out=$(edid-decode "$edid" 2>/dev/null) || return 0
+    grep -q 'SMPTE ST2084' <<<"$out" || return 0
+    v=$(sed -n 's/.*Desired content min luminance:.*(\([0-9.]*\) cd\/m\^2).*/\1/p' <<<"$out" | head -n1)
+    [ -n "$v" ] && HDR_MIN_LUM="$v"
+    v=$(sed -n 's/.*Desired content max luminance:.*(\([0-9.]*\) cd\/m\^2).*/\1/p' <<<"$out" | head -n1)
+    [ -n "$v" ] && printf -v HDR_MAX_LUM '%.0f' "$v"
+    v=$(sed -n 's/.*Desired content max frame-average luminance:.*(\([0-9.]*\) cd\/m\^2).*/\1/p' <<<"$out" | head -n1)
+    [ -n "$v" ] && printf -v HDR_MAX_AVG_LUM '%.0f' "$v"
+}
+edid_meta
+
+# Delega en LucidMonitors.set_hdr (módulo ~/.config/hypr/lucid/monitors.lua)
+# si está cargado en Hyprland; si no, devuelve error para usar el fallback.
+lucid_set_hdr() {
+    local enabled="$1"
+    hyprctl eval "if type(LucidMonitors) ~= \"table\" or type(LucidMonitors.set_hdr) ~= \"function\" then error(\"LucidMonitors no disponible\") end; LucidMonitors.set_hdr(\"${MONITOR}\", ${enabled})" >/dev/null 2>&1
+}
+
+apply_monitor() {
+    if lucid_set_hdr true; then
+        return 0
+    fi
+    hyprctl eval "hl.monitor({ output = \"${MONITOR}\", mode = \"${MODE}\", position = \"${POS}\", scale = ${SCALE}, transform = ${TRANSFORM}, vrr = ${VRR}, cm = \"hdr\", sdr_min_luminance = 0, sdr_max_luminance = 250, sdrbrightness = 1.0, sdrsaturation = 1.05, min_luminance = ${HDR_MIN_LUM}, max_luminance = ${HDR_MAX_LUM}, max_avg_luminance = ${HDR_MAX_AVG_LUM}, bitdepth = 10 })" >/dev/null 2>&1
+}
+
+restore_direct() {
+    hyprctl eval "hl.monitor({ output = \"${MONITOR}\", mode = \"${MODE}\", position = \"${POS}\", scale = ${SCALE}, transform = ${TRANSFORM}, vrr = ${VRR}, cm = \"${CM}\", sdrbrightness = ${SDR_BRIGHT}, sdrsaturation = ${SDR_SAT}, bitdepth = ${BITDEPTH} })" >/dev/null 2>&1 || \
+    hyprctl eval "hl.monitor({ output = \"${MONITOR}\", cm = \"srgb\", sdrbrightness = 1, sdrsaturation = 1, bitdepth = 8 })" >/dev/null 2>&1 || true
+}
+
+restored=0
+restore_sdr() {
+    [ "$restored" -eq 1 ] && return 0
+    restored=1
+    # Restaura SDR vía LucidMonitors.set_hdr(false) (reaplica lucid-monitors.lua)
+    # o, si no está cargado, vuelve al estado original con hl.monitor directo.
+    if ! lucid_set_hdr false; then
+        restore_direct
+    fi
+    # Si se cambió el foco para lanzar en el monitor HDR, devolverlo donde estaba.
+    if [ "$MONITOR" != "$PREV_FOCUSED" ] && [ -n "${PREV_FOCUSED:-}" ]; then
+        hyprctl eval "hl.dispatch(hl.dsp.focus({ monitor = \"${PREV_FOCUSED}\" }))" >/dev/null 2>&1 || true
+    fi
+}
+trap restore_sdr EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# 1. Activar HDR en el monitor HDR seleccionado (BT.2020 + PQ, 10 bits).
+if ! apply_monitor; then
+    echo "hdr-game: no se pudo aplicar HDR en $MONITOR" >&2
+    exit 1
+fi
+# Esperar a que Hyprland aplique HDR y el formato de 10 bits de verdad antes
+# de lanzar gamescope (la reconfiguración del monitor es asíncrona).
+HDR_READY=0
+ACTIVE_STATE=""
+for _ in $(seq 1 20); do
+    ACTIVE_STATE=$(hyprctl monitors -j 2>/dev/null | jq -r --arg m "$MONITOR" \
+        '.[] | select(.name == $m) | "\(.colorManagementPreset // "?"):\(.currentFormat // "?")"')
+    case "$ACTIVE_STATE" in
+        hdr:*2101010*) HDR_READY=1; break ;;
+    esac
+    sleep 0.15
+done
+if [ "$HDR_READY" -ne 1 ]; then
+    echo "hdr-game: HDR no quedó activo en $MONITOR (estado: ${ACTIVE_STATE:-sin datos})" >&2
+    exit 1
+fi
+
+# Si el monitor HDR no tenía el foco, enfocarlo para que gamescope -f abra en él.
+if [ "$MONITOR" != "$PREV_FOCUSED" ]; then
+    hyprctl eval "hl.dispatch(hl.dsp.focus({ monitor = \"${MONITOR}\" }))" >/dev/null 2>&1 || true
+    sleep 0.2
+fi
+
+# 2. Evitar que las variables HDR de GOverlay/Proton interfieran con gamescope.
+#    (Si bgmod las reexporta desde bgmod.conf, desactívalas en el perfil de
+#    GOverlay; ver ~/Games/hdr.md y ~/Games/goverlay.md.)
+unset PROTON_ENABLE_HDR ENABLE_HDR_WSI PROTON_ENABLE_WAYLAND
+
+# 3. Lanzar el juego o comando con gamescope HDR a la resolución/refresco del monitor.
+#    gamescope pone DXVK_HDR=0 al hijo; se vuelve a exportar dentro para que los
+#    juegos DXVK (DX9-12) también expongan HDR (los Vulkan nativos usan la capa
+#    Gamescope WSI y no dependen de DXVK_HDR).
+#    Si bgmod llama a hdr-game con `wine start ...`, ese comando no bloquea
+#    (lanza el juego vía wineserver y sale); sin esperar al prefix, gamescope
+#    vería salir a su hijo y se cerraría. Se replica el `wineserver -w` de
+#    ./start. En Steam/Proton (`proton waitforexitandrun ...`) el comando ya
+#    bloquea hasta cerrar el juego, así que no se envuelve.
+GAME_CMD=("$@")
+FIRST_BIN=$(basename -- "$1")
+if [ "$FIRST_BIN" = "wine" ] || [ "$FIRST_BIN" = "wine64" ]; then
+    GAME_CMD=(bash -c 'rc=0; "$@" || rc=$?; "${WINESERVER:-wineserver}" -w; exit "$rc"' _ "$@")
+fi
+echo "hdr-game: HDR activo en $MONITOR (${WIDTH}x${HEIGHT}@${FPS}Hz) — lanzando: $*"
+env DXVK_HDR=1 gamescope -W "$WIDTH" -H "$HEIGHT" -r "$FPS" -f -O "$MONITOR" --hdr-enabled -- env DXVK_HDR=1 "${GAME_CMD[@]}"
+rc=$?
+exit "$rc"

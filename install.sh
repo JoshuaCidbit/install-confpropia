@@ -182,6 +182,7 @@ install_deps() {
         btop
         socat
         jq
+        v4l-utils
         libnotify
 
         # Multimedia
@@ -212,7 +213,6 @@ install_deps() {
         # Requeridos por hypr/modules/auto-start.lua
         gnome-keyring
         geoclue
-        gammastep
         trash-cli
         adw-gtk-theme
         papirus-icon-theme
@@ -1049,7 +1049,7 @@ PY
 configure_gaming() {
     info "Configuración de gaming..."
 
-    if ! ask "¿Instalar paquetes de gaming (Wine, Goverlay, MangoHud, gamescope, Steam y Heroic)?"; then
+    if ! ask "¿Instalar paquetes de gaming (Wine, Goverlay, MangoHud, gamescope, Steam y Heroic) y hdr-game?"; then
         info "  Gaming omitido."
         return 0
     fi
@@ -1078,7 +1078,20 @@ configure_gaming() {
         return 0
     fi
 
-    ok "  Gaming instalado: Wine, Goverlay, MangoHud, gamescope, Steam y Heroic."
+    info "  Instalando hdr-game en ~/.local/bin para lanzar juegos con HDR..."
+    local hdr_src="${SCRIPT_DIR}/scripts/hdr-game"
+    local real_home="${REAL_HOME:-${HOME}}"
+    if [[ -f "${hdr_src}" ]]; then
+        if run_as_real_user install -Dm755 "${hdr_src}" "${real_home}/.local/bin/hdr-game"; then
+            ok "  hdr-game instalado en ${real_home}/.local/bin/hdr-game (755)."
+        else
+            warn "  No se pudo instalar hdr-game en ${real_home}/.local/bin/hdr-game."
+        fi
+    else
+        warn "  No se encontró ${hdr_src}; hdr-game no instalado."
+    fi
+
+    ok "  Gaming instalado: Wine, Goverlay, MangoHud, gamescope, Steam, Heroic y hdr-game."
 }
 
 # ── 6. Shell de login ─────────────────────────────────────────────────────────
@@ -1573,7 +1586,7 @@ print_summary() {
     echo "    4. Aplicar el preset OLED de Lucid (sin dock, widgets ni iconos)"
     echo "    5. Configurar monitor (mode preferred), layout de teclado y sensibilidad del mouse"
     echo "    6. Configurar dictado por voz (Handy + prompt, hook y atajos)"
-    echo "    7. Preguntar si instalar gaming (Wine, Goverlay, MangoHud, gamescope, Steam y Heroic)"
+    echo "    7. Preguntar si instalar gaming (Wine, Goverlay, MangoHud, gamescope, Steam, Heroic y hdr-game)"
     echo "    8. Dejar fish como shell de login"
     echo "    9. Inicializar pywal (tema + paleta de fallback, con o sin wallpaper)"
     echo "   10. Crear ~/Pictures/wallpapers/{1440p,1080p}"
