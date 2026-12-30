@@ -1073,6 +1073,10 @@ configure_gaming() {
         return 0
     fi
 
+    # Recordatorio HDR (~/Games/hdr.md §2.1): solo las builds con
+    # winewayland (proton-cachyos-*, GE-Proton) hacen HDR real.
+    info "  Recordatorio: usa Proton-CachyOS para disfrutar del HDR en juegos."
+
     info "  [${AUR_HELPER}] Instalando Heroic Games Launcher..."
     if ! "${AUR_HELPER}" -S --needed --noconfirm "${aur_pkgs[@]}"; then
         warn "  Falló la instalación de Heroic Games Launcher."
