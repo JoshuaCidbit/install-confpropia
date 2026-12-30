@@ -11,7 +11,7 @@
 #    5. Aplica el preset OLED de Lucid (sin dock/widgets/iconos)
 #    6. Configura monitor (mode preferred), layout de teclado y sensibilidad
 #    7. Configura dictado por voz (Handy): prompt, hook, vocabulario y atajos
-#    8. Pregunta si instalar gaming (Wine, Goverlay, MangoHud, gamescope, Steam, Heroic)
+#    8. Pregunta si instalar gaming (Wine, Proton CachyOS, Goverlay, MangoHud, Steam, Heroic)
 #    9. Deja fish como shell de login (starship, eza, zoxide… del config.fish)
 #   10. Crea ~/Pictures/wallpapers/{1440p,1080p} e inicializa pywal con
 #       paleta de fallback (bootstrap-pywal.sh) para que nada nazca sin colores
@@ -514,6 +514,7 @@ PY
 }
 
 # ── 3. Dotfiles personales ────────────────────────────────────────────────────
+LUCID_REPO="${LUCID_REPO:-https://github.com/Sn3akyy1/lucid.git}"
 DOTS_REPO="${DOTS_REPO:-https://github.com/JoshuaCidbit/cachyos-hyprland-config.git}"
 CONFIG_DIR="${HOME}/.config"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -1049,17 +1050,17 @@ PY
 configure_gaming() {
     info "Configuración de gaming..."
 
-    if ! ask "¿Instalar paquetes de gaming (Wine, Goverlay, MangoHud, gamescope, Steam y Heroic) y hdr-game?"; then
+    if ! ask "¿Instalar paquetes de gaming (Wine, Proton CachyOS, Goverlay, MangoHud, Steam y Heroic) y hdr?"; then
         info "  Gaming omitido."
         return 0
     fi
 
     local pacman_pkgs=(
         wine
+        proton-cachyos-native
         goverlay
         mangohud
         lib32-mangohud
-        gamescope
         steam
     )
     local aur_pkgs=(
@@ -1068,7 +1069,7 @@ configure_gaming() {
 
     info "  [pacman] Instalando paquetes de gaming..."
     if ! sudo pacman -S --needed --noconfirm "${pacman_pkgs[@]}"; then
-        warn "  Falló la instalación de paquetes de gaming (revisa que multilib esté habilitado)."
+        warn "  Falló la instalación de paquetes de gaming (revisa que multilib y el repo de CachyOS estén habilitados)."
         return 0
     fi
 
@@ -1078,20 +1079,25 @@ configure_gaming() {
         return 0
     fi
 
-    info "  Instalando hdr-game en ~/.local/bin para lanzar juegos con HDR..."
-    local hdr_src="${SCRIPT_DIR}/scripts/hdr-game"
+    info "  Instalando hdr en ~/.local/bin para lanzar juegos con HDR..."
+    local hdr_src="${SCRIPT_DIR}/scripts/hdr"
     local real_home="${REAL_HOME:-${HOME}}"
     if [[ -f "${hdr_src}" ]]; then
-        if run_as_real_user install -Dm755 "${hdr_src}" "${real_home}/.local/bin/hdr-game"; then
-            ok "  hdr-game instalado en ${real_home}/.local/bin/hdr-game (755)."
+        if run_as_real_user install -Dm755 "${hdr_src}" "${real_home}/.local/bin/hdr"; then
+            ok "  hdr instalado en ${real_home}/.local/bin/hdr (755)."
+            if run_as_real_user ln -sfn hdr "${real_home}/.local/bin/hdr-game"; then
+                ok "  Enlace de compatibilidad ${real_home}/.local/bin/hdr-game -> hdr creado."
+            else
+                warn "  No se pudo crear el enlace ${real_home}/.local/bin/hdr-game -> hdr."
+            fi
         else
-            warn "  No se pudo instalar hdr-game en ${real_home}/.local/bin/hdr-game."
+            warn "  No se pudo instalar hdr en ${real_home}/.local/bin/hdr."
         fi
     else
-        warn "  No se encontró ${hdr_src}; hdr-game no instalado."
+        warn "  No se encontró ${hdr_src}; hdr no instalado."
     fi
 
-    ok "  Gaming instalado: Wine, Goverlay, MangoHud, gamescope, Steam, Heroic y hdr-game."
+    ok "  Gaming instalado: Wine, Proton CachyOS, Goverlay, MangoHud, Steam, Heroic y hdr."
 }
 
 # ── 6. Shell de login ─────────────────────────────────────────────────────────
@@ -1586,7 +1592,7 @@ print_summary() {
     echo "    4. Aplicar el preset OLED de Lucid (sin dock, widgets ni iconos)"
     echo "    5. Configurar monitor (mode preferred), layout de teclado y sensibilidad del mouse"
     echo "    6. Configurar dictado por voz (Handy + prompt, hook y atajos)"
-    echo "    7. Preguntar si instalar gaming (Wine, Goverlay, MangoHud, gamescope, Steam, Heroic y hdr-game)"
+    echo "    7. Preguntar si instalar gaming (Wine, Proton CachyOS, Goverlay, MangoHud, Steam, Heroic y hdr)"
     echo "    8. Dejar fish como shell de login"
     echo "    9. Inicializar pywal (tema + paleta de fallback, con o sin wallpaper)"
     echo "   10. Crear ~/Pictures/wallpapers/{1440p,1080p}"

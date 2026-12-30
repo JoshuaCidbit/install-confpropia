@@ -44,18 +44,24 @@ chk "$?" "no llama a pacman ni al helper AUR si dice no"
 
 if GAMING_ANSWER=s configure_gaming >/dev/null 2>&1; then rc=0; else rc=$?; fi
 chk "${rc}" "responde sí sin error"
-grep -qx 'sudo pacman -S --needed --noconfirm wine goverlay mangohud lib32-mangohud gamescope steam' "${LOG}"
-chk "$?" "instala Wine, Goverlay, MangoHud, lib32-mangohud, gamescope y Steam"
+grep -qx 'sudo pacman -S --needed --noconfirm wine proton-cachyos-native goverlay mangohud lib32-mangohud steam' "${LOG}"
+chk "$?" "instala Wine, Proton CachyOS, Goverlay, MangoHud, lib32-mangohud y Steam"
 grep -qx 'yay -S --needed --noconfirm heroic-games-launcher-bin' "${LOG}"
 chk "$?" "instala Heroic Games Launcher desde AUR"
-grep -qx "run_as_real_user install -Dm755 ${SRC_DIR}/scripts/hdr-game ${REAL_HOME}/.local/bin/hdr-game" "${LOG}"
-chk "$?" "instala hdr-game con run_as_real_user"
-[[ -x "${REAL_HOME}/.local/bin/hdr-game" ]]
-chk "$?" "hdr-game queda ejecutable en ~/.local/bin"
-[[ "$(stat -c '%a' "${REAL_HOME}/.local/bin/hdr-game" 2>/dev/null)" == "755" ]]
-chk "$?" "hdr-game queda con permisos 755"
-cmp -s "${SRC_DIR}/scripts/hdr-game" "${REAL_HOME}/.local/bin/hdr-game"
-chk "$?" "hdr-game instalado coincide con scripts/hdr-game"
+grep -qx "run_as_real_user install -Dm755 ${SRC_DIR}/scripts/hdr ${REAL_HOME}/.local/bin/hdr" "${LOG}"
+chk "$?" "instala hdr con run_as_real_user"
+grep -qx "run_as_real_user ln -sfn hdr ${REAL_HOME}/.local/bin/hdr-game" "${LOG}"
+chk "$?" "crea symlink hdr-game -> hdr con run_as_real_user"
+[[ -x "${REAL_HOME}/.local/bin/hdr" ]]
+chk "$?" "hdr queda ejecutable en ~/.local/bin"
+[[ "$(stat -c '%a' "${REAL_HOME}/.local/bin/hdr" 2>/dev/null)" == "755" ]]
+chk "$?" "hdr queda con permisos 755"
+cmp -s "${SRC_DIR}/scripts/hdr" "${REAL_HOME}/.local/bin/hdr"
+chk "$?" "hdr instalado coincide con scripts/hdr"
+[[ -L "${REAL_HOME}/.local/bin/hdr-game" ]]
+chk "$?" "hdr-game queda como symlink de compatibilidad"
+[[ "$(readlink "${REAL_HOME}/.local/bin/hdr-game")" == "hdr" ]]
+chk "$?" "hdr-game apunta a hdr"
 
 echo ""
 echo "GAMING: ${fallas} fallas"

@@ -18,7 +18,7 @@ Script de instalación de la configuración personal de Hyprland + Lucid para Ar
 8. Crea `~/Pictures/wallpapers/1080p`.
 9. Habilita/(re)inicia servicios del sistema (con confirmación visible para red/SSH).
 10. Configura sincronización automática SDDM (wallpaper + colores).
-11. Pregunta si instalar el apartado gaming: Wine, Goverlay, MangoHud, `lib32-mangohud`, `gamescope`, Steam, Heroic Games Launcher y el script `hdr-game` (en `~/.local/bin/hdr-game`).
+11. Pregunta si instalar el apartado gaming: Wine, Proton CachyOS (`proton-cachyos-native`), Goverlay, MangoHud, `lib32-mangohud`, Steam, Heroic Games Launcher y la herramienta `hdr` (en `~/.local/bin/hdr`, con enlace de compatibilidad `~/.local/bin/hdr-game -> hdr`).
 
 ## Uso
 ```bash
@@ -61,6 +61,7 @@ los atajos, el respaldo de `settings_store.json` y que la API key no se toca.
 En CI además se pasa ShellCheck a `install.sh` y a los scripts de `tests/`.
 
 ## Variables de entorno
+- `LUCID_REPO`: repo de Lucid a clonar. Default: `https://github.com/Sn3akyy1/lucid.git`
 - `DOTS_REPO`: repo de dotfiles a clonar/aplicar. Default: `https://github.com/JoshuaCidbit/cachyos-hyprland-config.git`
 
 ## Backups
